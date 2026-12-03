@@ -1,4 +1,4 @@
-<#
+﻿<#
   Genera "Sobre-Bodas-de-Plata.pdf" a partir de sobre.html usando Chrome o Edge
   en modo "headless" (sin abrir ventanas). El botón del PDF apuntará a -Url.
 

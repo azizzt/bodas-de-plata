@@ -1,4 +1,4 @@
-<#
+﻿<#
   Genera un sobre PDF personalizado por invitado (nombre, pases y enlace personal).
 
   Requisitos: haber ejecutado antes  python tools\preparar-invitados.py "Invitados.xlsx"
