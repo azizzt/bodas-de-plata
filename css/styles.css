@@ -741,6 +741,180 @@ address { font-style: normal; }
 @keyframes confetti-fall { to { transform: translateY(110vh) rotate(720deg); opacity: 0.2; } }
 
 /* ==========================================================================
+   INVITACIÓN PERSONALIZADA
+   ========================================================================== */
+
+/* Línea en la portada */
+.hero__guest {
+  margin-top: 1.4rem;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  color: var(--muted-on-navy);
+  animation: fadeUp 1s var(--ease) both;
+}
+.hero__guest strong {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 1.3rem;
+  color: var(--ivory);
+  text-wrap: balance;
+}
+
+/* Pase / boleto personal */
+.pass {
+  position: relative;
+  max-width: 360px;
+  margin: 0 auto 3rem;
+  padding: 1.8rem 1.5rem 1.6rem;
+  color: var(--ivory);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(212, 181, 122, 0.22), transparent 60%),
+    var(--navy-900);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  animation: fadeUp 1s var(--ease) both;
+}
+.pass::before {               /* filete dorado interior */
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(212, 181, 122, 0.45);
+  border-radius: 11px;
+  pointer-events: none;
+}
+.pass::after {                /* muescas laterales de boleto */
+  content: "";
+  position: absolute;
+  left: 0; right: 0;            /* medias lunas recortadas dentro de la tarjeta */
+  top: 62%;
+  height: 22px;
+  background:
+    radial-gradient(circle at 0 50%, var(--ivory) 10.5px, transparent 11px) left / 50% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, var(--ivory) 10.5px, transparent 11px) right / 50% 100% no-repeat;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.pass__label {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.pass__name {
+  margin-top: 0.6rem;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: clamp(1.45rem, 6.5vw, 1.8rem);
+  line-height: 1.2;
+  text-wrap: balance;
+  color: var(--ivory);
+}
+.pass__divider {
+  margin: 1.1rem auto 0.9rem;
+  width: 80%;
+  border-top: 1px dashed rgba(212, 181, 122, 0.55);
+}
+.pass__seats {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold-lt);
+}
+.pass__seats strong {
+  font-family: var(--font-serif);
+  font-size: 3rem;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums;
+  color: var(--gold);
+}
+.pass__note { margin-top: 0.35rem; font-size: 0.85rem; color: var(--muted-on-navy); }
+
+/* Estados de la tarjeta RSVP */
+.rsvp-state { text-align: center; padding: 1.2rem 0.5rem; animation: fadeUp 0.6s var(--ease) both; }
+.rsvp-state h3 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  margin: 0.8rem 0 0.5rem;
+}
+.rsvp-state p { color: #3A4458; font-size: 0.95rem; }
+.state-icon { width: 58px; height: 46px; margin: 0 auto; fill: none; stroke: var(--gold-dk); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.spinner--lg { display: inline-block; width: 32px; height: 32px; border-width: 3px; border-color: rgba(140, 106, 51, 0.2); border-top-color: var(--gold-dk); margin-bottom: 0.6rem; }
+
+/* Encabezado del formulario con el nombre del invitado */
+.guest-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  text-align: center;
+  padding: 0 0 1.3rem;
+  margin-bottom: 1.4rem;
+  border-bottom: 1px solid #E6DCC8;
+}
+.guest-tag__label { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.28em; text-transform: uppercase; color: var(--gold-dk); }
+.guest-tag__name { font-family: var(--font-serif); font-weight: 600; font-size: 1.5rem; line-height: 1.2; text-wrap: balance; }
+.guest-tag__passes { font-size: 0.85rem; color: #3A4458; }
+
+/* Opciones Sí / No */
+.choice { border: 0; padding: 0; margin: 0 0 1.35rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.choice legend {
+  grid-column: 1 / -1;
+  padding: 0;
+  margin-bottom: 0.45rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.field .choice__opt {          /* anula el estilo en mayúsculas de las etiquetas del formulario */
+  position: relative;
+  display: block;
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.choice__opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.choice__opt span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0.6rem 0.5rem;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.25;
+  background: #fff;
+  border: 1px solid #D9CFBC;
+  border-radius: 12px;
+  transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+.choice__opt input:checked + span {
+  border-color: var(--gold-dk);
+  background: #FBF4E4;
+  box-shadow: inset 0 0 0 1px var(--gold-dk);
+  font-weight: 600;
+}
+.choice__opt input:focus-visible + span { box-shadow: 0 0 0 3px rgba(212, 181, 122, 0.45); }
+
+.rsvp-success--no .check { stroke: #5A6478; }
+
+/* ==========================================================================
    PIE
    ========================================================================== */
 .footer {

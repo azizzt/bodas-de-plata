@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Envío de invitaciones · Bodas de Plata</title>
+<!--
+  HOJA DE ENVÍO (privada, no se publica).
+  La genera tools/preparar-invitados.py a partir de esta plantilla: no edites privado/envio.html a mano.
+  - "WhatsApp" abre WhatsApp (Web o Escritorio) con el mensaje y el enlace personal ya escritos.
+    Si el invitado no tiene teléfono en la lista, WhatsApp te pedirá elegir el contacto.
+  - Adjunta después el PDF del sobre ("Abrir PDF" te muestra cuál es).
+  - La casilla "Enviado" se recuerda en este navegador.
+-->
+<style>
+  :root { --navy:#0B1A33; --navy2:#1B3560; --ivory:#FAF6EE; --ivory2:#F1E9D8; --gold:#D4B57A; --golddk:#8C6A33; --wa:#1FA855; --muted:#5A6478; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Roboto, Arial, sans-serif; background: var(--ivory); color: var(--navy); }
+  header { background: var(--navy); color: var(--ivory); padding: 28px 24px 22px; }
+  header h1 { margin: 0; font-family: Georgia, serif; font-weight: 400; font-size: 26px; }
+  header p { margin: 6px 0 0; color: #AEB6C6; font-size: 14px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .stat { background: var(--navy2); border: 1px solid #3D4F72; border-radius: 10px; padding: 8px 14px; font-size: 13px; color: #C9D0DC; }
+  .stat b { display: block; font-size: 20px; color: var(--gold); font-weight: 600; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .toolbar input[type=search] { flex: 1 1 260px; padding: 10px 14px; border: 1px solid #D9CFBC; border-radius: 10px; font-size: 15px; }
+  .toolbar label { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .msg-box { width: 100%; }
+  .msg-box summary { cursor: pointer; font-size: 14px; color: var(--golddk); }
+  .msg-box textarea { width: 100%; min-height: 150px; margin-top: 8px; padding: 10px; border: 1px solid #D9CFBC; border-radius: 10px; font: 14px/1.5 inherit; }
+  .msg-box small { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 20px -12px rgba(11,26,51,.35); }
+  th { background: var(--ivory2); text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; }
+  td { padding: 10px 12px; border-top: 1px solid #EEE6D6; font-size: 14px; vertical-align: middle; }
+  tr.sent td { background: #F4FBF6; }
+  tr.sent .name { color: #3B6B4C; }
+  tr.warn td { background: #FFF6E5; }
+  .name { font-weight: 600; }
+  .code { font-family: Consolas, monospace; color: var(--muted); font-size: 13px; }
+  .passes { font-weight: 700; text-align: center; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid #D9CFBC; background: #fff; color: var(--navy); font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--golddk); }
+  .btn.wa { background: var(--wa); border-color: var(--wa); color: #fff; }
+  .btn[aria-disabled=true] { opacity: .4; pointer-events: none; }
+  .tag { font-size: 12px; color: #9A5B00; font-weight: 600; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--navy); color: var(--ivory); padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 760px) {
+    thead { display: none; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    tr { border-top: 1px solid #EEE6D6; padding: 8px 0; }
+    td { border: 0; padding: 4px 14px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Envío de invitaciones · Bodas de Plata</h1>
+  <p>Eloísa &amp; José Luis · 28 de diciembre de 2026 — Documento privado, no lo compartas.</p>
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b>invitaciones</div>
+    <div class="stat"><b id="sPases">0</b>pases</div>
+    <div class="stat"><b id="sSent">0</b>enviadas</div>
+    <div class="stat"><b id="sLeft">0</b>por enviar</div>
+  </div>
+</header>
+<main>
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Buscar invitado…" />
+    <label><input type="checkbox" id="hideSent" /> Ocultar enviadas</label>
+    <details class="msg-box">
+      <summary>Editar el mensaje de WhatsApp</summary>
+      <textarea id="tpl"></textarea>
+      <small>Variables: {nombre}, {pases}, {enlace}. Los cambios se guardan en este navegador.</small>
+    </details>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Invitado</th><th>Pases</th><th>Código</th><th>Acciones</th><th>Enviado</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+  var INVITADOS = /*__INVITADOS__*/[];
+
+  var DEFAULT_TPL =
+    "¡Hola, {nombre}! 💍\n\n" +
+    "Con mucho cariño te invitamos a celebrar las *Bodas de Plata* de Eloísa y José Luis el *lunes 28 de diciembre de 2026*.\n\n" +
+    "Hemos reservado *{pases}* en tu honor. Abre tu invitación personal y confirma tu asistencia aquí:\n{enlace}\n\n" +
+    "¡Te esperamos!";
+  var KEY_SENT = "envio-enviados", KEY_TPL = "envio-plantilla";
+
+  var sent = JSON.parse(localStorage.getItem(KEY_SENT) || "{}");
+  var tplBox = document.getElementById("tpl");
+  tplBox.value = localStorage.getItem(KEY_TPL) || DEFAULT_TPL;
+  tplBox.addEventListener("input", function () { localStorage.setItem(KEY_TPL, tplBox.value); });
+
+  function pasesText(n) { return n + (n === 1 ? " pase" : " pases"); }
+  function message(g) {
+    return tplBox.value.replace(/\{nombre\}/g, g.nombre).replace(/\{pases\}/g, pasesText(g.pases)).replace(/\{enlace\}/g, g.url);
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function toast(t) { var el = document.getElementById("toast"); el.textContent = t; el.classList.add("show"); setTimeout(function () { el.classList.remove("show"); }, 1600); }
+
+  function render() {
+    var q = document.getElementById("q").value.trim().toLowerCase();
+    var hide = document.getElementById("hideSent").checked;
+    var html = "";
+    INVITADOS.forEach(function (g) {
+      var ok = g.pases > 0;
+      var isSent = !!sent[g.url];
+      if (q && g.nombre.toLowerCase().indexOf(q) === -1) return;
+      if (hide && isSent) return;
+      html += '<tr class="' + (isSent ? "sent" : "") + (ok ? "" : " warn") + '" data-url="' + esc(g.url) + '">' +
+        "<td>" + g.n + "</td>" +
+        '<td class="name">' + esc(g.nombre) + (ok ? "" : '<br><span class="tag">Sin pases asignados: revisar antes de enviar</span>') + "</td>" +
+        '<td class="passes">' + g.pases + "</td>" +
+        '<td class="code">' + esc(g.url.split("?i=")[1] || "") + "</td>" +
+        '<td><div class="actions">' +
+          '<a class="btn wa" target="_blank" rel="noopener" aria-disabled="' + !ok + '" data-act="wa">WhatsApp</a>' +
+          '<a class="btn" href="' + esc(encodeURI(g.pdf)) + '" target="_blank" aria-disabled="' + !g.pdf + '">Abrir PDF</a>' +
+          '<button class="btn" data-act="copy" ' + (ok ? "" : "disabled") + '>Copiar mensaje</button>' +
+          '<a class="btn" href="' + esc(g.url) + '" target="_blank" rel="noopener">Ver invitación</a>' +
+        "</div></td>" +
+        '<td><input type="checkbox" data-act="sent" ' + (isSent ? "checked" : "") + " /></td>" +
+        "</tr>";
+    });
+    document.getElementById("rows").innerHTML = html;
+    var total = INVITADOS.length, nSent = INVITADOS.filter(function (g) { return sent[g.url]; }).length;
+    document.getElementById("sTotal").textContent = total;
+    document.getElementById("sPases").textContent = INVITADOS.reduce(function (a, g) { return a + g.pases; }, 0);
+    document.getElementById("sSent").textContent = nSent;
+    document.getElementById("sLeft").textContent = total - nSent;
+  }
+
+  function guestOf(el) {
+    var url = el.closest("tr").dataset.url;
+    return INVITADOS.filter(function (g) { return g.url === url; })[0];
+  }
+  function markSent(g, value) {
+    if (value) sent[g.url] = new Date().toISOString(); else delete sent[g.url];
+    localStorage.setItem(KEY_SENT, JSON.stringify(sent));
+  }
+
+  document.getElementById("rows").addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-act]");
+    if (!el) return;
+    var g = guestOf(el);
+    if (el.dataset.act === "wa") {
+      el.href = "https://wa.me/" + (g.tel || "") + "?text=" + encodeURIComponent(message(g));
+      markSent(g, true);
+      setTimeout(render, 300);
+    } else if (el.dataset.act === "copy") {
+      navigator.clipboard.writeText(message(g)).then(function () { toast("Mensaje copiado"); });
+    } else if (el.dataset.act === "sent") {
+      markSent(g, el.checked);
+      render();
+    }
+  });
+  document.getElementById("q").addEventListener("input", render);
+  document.getElementById("hideSent").addEventListener("change", render);
+  render();
+</script>
+</body>
+</html>

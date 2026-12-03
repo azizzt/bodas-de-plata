@@ -1,3 +1,6 @@
 .claude/
 *.log
 Thumbs.db
+
+# Lista de invitados, códigos personales y sobres individuales: NUNCA se publican
+privado/

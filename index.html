@@ -81,6 +81,8 @@
         <strong>28 · 12 · 2026</strong>
         <span>Oaxaca</span>
       </div>
+
+      <p class="hero__guest" id="heroGuest" hidden>Con cariño para<br /><strong data-guest="nombre"></strong></p>
     </div>
 
     <a href="#anfitriones" class="scroll-cue" aria-label="Ver más">
@@ -96,9 +98,18 @@
          ================================================================= -->
     <section class="section section--ivory" id="anfitriones">
       <div class="container narrow center">
+        <!-- Pase personal (se muestra solo al abrir un enlace con código) -->
+        <div class="pass" id="guestPass" hidden>
+          <p class="pass__label">Invitación personal</p>
+          <p class="pass__name" data-guest="nombre"></p>
+          <div class="pass__divider" aria-hidden="true"></div>
+          <p class="pass__seats"><strong data-guest="pases"></strong><span data-guest="pasesLabel">pases</span></p>
+          <p class="pass__note">Hemos reservado <span data-guest="pasesText"></span> en su honor.</p>
+        </div>
+
         <div class="ornament reveal" aria-hidden="true"></div>
         <p class="lead reveal">
-          <span class="hosts">Luis Aziz, Aílton Raí y Neymar Alexis</span>
+          <span class="hosts">Luis&nbsp;Aziz, Aílton&nbsp;Raí y Neymar&nbsp;Alexis</span>
           tienen el gusto de compartir la renovación de votos de sus padres:
         </p>
         <p class="couple reveal">Eloísa <span class="amp">&amp;</span> José Luis</p>
@@ -240,25 +251,59 @@
         <h2 class="title title--light reveal">¿Nos acompañas?</h2>
         <p class="muted reveal">Te agradeceremos confirmar antes del <strong>15 de diciembre</strong>.</p>
 
-        <div class="rsvp-card reveal">
-          <!-- Formulario -->
-          <form id="rsvpForm" class="rsvp-form" novalidate>
-            <div class="field">
-              <label for="familia">Nombre de la familia o invitado</label>
-              <input id="familia" name="familia" type="text" required maxlength="100"
-                     autocomplete="name" placeholder="Ej. Familia Hernández López" />
-              <p class="field__error" id="familiaError" role="alert"></p>
+        <div class="rsvp-card reveal" id="rsvpCard" aria-live="polite">
+
+          <!-- Estado: cargando la invitación personal -->
+          <div class="rsvp-state" id="rsvpLoading">
+            <span class="spinner spinner--lg" aria-hidden="true"></span>
+            <p>Cargando tu invitación…</p>
+          </div>
+
+          <!-- Estado: se abrió el enlace general (sin código personal) -->
+          <div class="rsvp-state" id="rsvpNoCode" hidden>
+            <svg class="state-icon" viewBox="0 0 64 48" aria-hidden="true"><rect x="2" y="2" width="60" height="44" rx="3"/><path d="M2 5l30 22L62 5"/></svg>
+            <h3>Tu invitación es personal</h3>
+            <p>Para confirmar tu asistencia, abre el enlace o el sobre que te enviamos por WhatsApp.
+               Si no lo encuentras, escríbenos y con gusto te lo reenviamos.</p>
+          </div>
+
+          <!-- Estado: código inválido o error de conexión -->
+          <div class="rsvp-state" id="rsvpError" hidden>
+            <svg class="state-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="M24 13v14M24 33v1"/></svg>
+            <h3 id="rsvpErrorTitle">No pudimos cargar tu invitación</h3>
+            <p id="rsvpErrorText">Revisa tu conexión e inténtalo de nuevo.</p>
+            <button type="button" class="link-btn" id="retryBtn">Reintentar</button>
+          </div>
+
+          <!-- Formulario (solo con invitación personal válida) -->
+          <form id="rsvpForm" class="rsvp-form" novalidate hidden>
+            <div class="guest-tag">
+              <span class="guest-tag__label">Invitación para</span>
+              <strong class="guest-tag__name" data-guest="nombre"></strong>
+              <span class="guest-tag__passes" data-guest="pasesReservados"></span>
             </div>
 
-            <div class="field">
-              <label for="asistentes">Número de personas que asistirán</label>
+            <fieldset class="field choice">
+              <legend>¿Podrás acompañarnos?</legend>
+              <label class="choice__opt">
+                <input type="radio" name="asistira" value="si" checked />
+                <span>Sí, ahí estaremos</span>
+              </label>
+              <label class="choice__opt">
+                <input type="radio" name="asistira" value="no" />
+                <span>No podremos asistir</span>
+              </label>
+            </fieldset>
+
+            <div class="field" id="guestsField">
+              <label for="asistentes">¿Cuántas personas asistirán?</label>
               <div class="stepper">
                 <button type="button" class="stepper__btn" data-step="-1" aria-label="Quitar una persona">−</button>
                 <input id="asistentes" name="asistentes" type="number" inputmode="numeric"
-                       min="1" max="10" value="1" required aria-describedby="asistentesHint" />
+                       min="1" max="1" value="1" required aria-describedby="asistentesHint" />
                 <button type="button" class="stepper__btn" data-step="1" aria-label="Agregar una persona">+</button>
               </div>
-              <p class="field__hint" id="asistentesHint">Incluyéndote a ti.</p>
+              <p class="field__hint" id="asistentesHint">Incluyéndote a ti. Máximo <span data-guest="pases"></span>.</p>
             </div>
 
             <div class="field">
@@ -274,21 +319,21 @@
             </div>
 
             <button type="submit" class="btn btn--gold btn--block" id="submitBtn">
-              <span class="btn__label">Confirmar asistencia</span>
+              <span class="btn__label">Enviar respuesta</span>
               <span class="spinner" aria-hidden="true"></span>
             </button>
-            <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
+            <p class="form-status" id="formStatus" role="status"></p>
           </form>
 
-          <!-- Confirmación visual (se muestra al enviar) -->
+          <!-- Respuesta registrada -->
           <div class="rsvp-success" id="rsvpSuccess" hidden tabindex="-1">
             <svg class="check" viewBox="0 0 64 64" aria-hidden="true">
               <circle cx="32" cy="32" r="29" />
               <path d="M19 33l9 9 17-19" />
             </svg>
-            <h3>¡Gracias por confirmar!</h3>
-            <p id="successText">Tu asistencia quedó registrada. Nos hace muy felices que nos acompañes.</p>
-            <button type="button" class="link-btn" id="anotherBtn">Registrar otra familia</button>
+            <h3 id="successTitle">¡Gracias por confirmar!</h3>
+            <p id="successText"></p>
+            <button type="button" class="link-btn" id="changeBtn">Modificar mi respuesta</button>
           </div>
         </div>
 

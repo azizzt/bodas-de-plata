@@ -1,85 +1,124 @@
 /**
  * ============================================================================
- *  BODAS DE PLATA · Backend RSVP (Google Apps Script + Google Sheets)
+ *  BODAS DE PLATA · Backend RSVP con invitaciones personalizadas
+ *  (Google Apps Script + Google Sheets)
  * ----------------------------------------------------------------------------
- *  Recibe el POST del formulario de la invitación y guarda cada confirmación
- *  en la hoja "Confirmaciones". También mantiene una hoja "Resumen" con el
- *  total de familias y de asistentes.
+ *  Hojas del archivo:
+ *    • Invitados       Lista maestra: Código | Invitado | Pases | Teléfono | Enlace |
+ *                      Respuesta | Asistentes confirmados | Mensaje | Fecha de respuesta
+ *                      (las 4 últimas columnas las llena el sistema).
+ *    • Confirmaciones  Historial de cada envío del formulario (incluye cambios).
+ *    • Resumen         Totales automáticos.
  *
- *  Columnas guardadas:
- *    Fecha/Hora de registro | Nombre de la familia | Número de asistentes |
- *    Mensaje para los novios | ID | Dispositivo
+ *  Peticiones:
+ *    GET  ?i=CODIGO    → datos públicos de la invitación (nombre, pases, respuesta).
+ *    POST codigo, asistira (si|no), asistentes, mensaje, id
+ *                      → guarda/actualiza la respuesta. Nunca acepta más
+ *                        asistentes que los pases asignados.
  *
- *  DESPLIEGUE (resumen; ver README.md para el paso a paso):
- *    1. Crea una hoja de cálculo en Google Sheets.
- *    2. Extensiones → Apps Script → pega este archivo completo.
- *    3. Ejecuta una vez la función  setup  (autoriza los permisos).
- *    4. Implementar → Nueva implementación → Tipo: Aplicación web
- *         Ejecutar como: Yo   |   Quién tiene acceso: Cualquier usuario
- *    5. Copia la URL que termina en /exec y pégala en js/config.js (SCRIPT_URL).
+ *  ACTUALIZAR (ver README.md):
+ *    1. Pega este archivo completo en el editor de Apps Script y guarda.
+ *    2. Importa la hoja "Invitados" (privado/Invitados-para-Google-Sheets.xlsx).
+ *    3. Ejecuta  setup  una vez.
+ *    4. Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar.
+ *       (La URL /exec no cambia.)
  * ============================================================================
  */
 
 /** Configuración */
-var SHEET_NAME = 'Confirmaciones';
+var LOG_NAME = 'Confirmaciones';
+var GUESTS_NAME = 'Invitados';
 var SUMMARY_NAME = 'Resumen';
-var MAX_GUESTS = 10;      // Debe coincidir con MAX_GUESTS de js/config.js
+var SITE_URL = 'https://azizzt.github.io/bodas-de-plata/';
 var TIMEZONE = 'America/Mexico_City';
-var HEADERS = [
-  'Fecha/Hora de registro',
-  'Nombre de la familia',
-  'Número de asistentes',
-  'Mensaje para los novios',
-  'ID',
-  'Dispositivo'
+var RESP_SI = 'Asistirá';
+var RESP_NO = 'No asistirá';
+
+var LOG_HEADERS = [
+  'Fecha/Hora de registro', 'Nombre de la familia', 'Número de asistentes',
+  'Mensaje para los novios', 'ID', 'Dispositivo', 'Código', 'Respuesta'
+];
+
+/** Columnas de "Invitados": clave interna → encabezado. El orden puede cambiar en la hoja. */
+var GUEST_COLUMNS = [
+  ['codigo', 'Código'],
+  ['nombre', 'Invitado'],
+  ['pases', 'Pases'],
+  ['telefono', 'Teléfono'],
+  ['enlace', 'Enlace'],
+  ['respuesta', 'Respuesta'],
+  ['confirmados', 'Asistentes confirmados'],
+  ['mensaje', 'Mensaje'],
+  ['fecha', 'Fecha de respuesta']
 ];
 
 /* --------------------------------------------------------------------------
- *  POST: registra una confirmación
+ *  GET: consulta de una invitación (o prueba de que el servicio está activo)
+ * ------------------------------------------------------------------------ */
+function doGet(e) {
+  var code = normCode_(e && e.parameter && e.parameter.i);
+  if (!code) return json_({ ok: true, service: 'RSVP Bodas de Plata', status: 'activo' });
+
+  try {
+    var g = findGuest_(code);
+    if (!g) return json_({ ok: false, error: 'not_found' });
+    return json_({
+      ok: true,
+      invitado: { nombre: g.nombre, pases: g.pases, respuesta: g.respuesta, confirmados: g.confirmados }
+    });
+  } catch (err) {
+    console.error(err);
+    return json_({ ok: false, error: 'server' });
+  }
+}
+
+/* --------------------------------------------------------------------------
+ *  POST: registra o actualiza la respuesta de una invitación
  * ------------------------------------------------------------------------ */
 function doPost(e) {
   var lock = LockService.getScriptLock();
 
   try {
-    // Evita que dos envíos simultáneos escriban en la misma fila.
-    lock.waitLock(15000);
+    lock.waitLock(15000); // evita que dos envíos simultáneos se pisen
 
     var data = parseRequest_(e);
 
-    // Campo trampa anti-spam: si viene lleno, es un bot. Se responde "ok" sin guardar.
+    // Campo trampa anti-spam: si viene lleno, es un bot. Respondemos "ok" sin guardar.
     if (data.website) return json_({ ok: true });
 
+    var code = normCode_(data.codigo);
+    if (!code) return json_({ ok: false, error: 'Para confirmar, abre el enlace personal de tu invitación.' });
+
+    var g = findGuest_(code);
+    if (!g) return json_({ ok: false, error: 'No encontramos tu invitación. Escríbenos por WhatsApp.' });
+    if (g.pases < 1) return json_({ ok: false, error: 'Tu invitación aún no tiene pases asignados. Escríbenos por WhatsApp.' });
+
     // --- Validación ---
-    var familia = clean_(data.familia, 100);
-    var asistentes = parseInt(data.asistentes, 10);
+    var asiste = String(data.asistira || 'si').toLowerCase() !== 'no';
+    var n = asiste ? parseInt(data.asistentes, 10) : 0;
+    if (asiste && (isNaN(n) || n < 1 || n > g.pases)) {
+      return json_({ ok: false, error: 'Puedes confirmar de 1 a ' + g.pases + (g.pases === 1 ? ' persona.' : ' personas.') });
+    }
     var mensaje = clean_(data.mensaje, 500);
     var id = clean_(data.id, 64);
     var agente = clean_(data.userAgent, 150);
+    var respuesta = asiste ? RESP_SI : RESP_NO;
 
-    if (familia.length < 3) {
-      return json_({ ok: false, error: 'El nombre de la familia es obligatorio.' });
-    }
-    if (isNaN(asistentes) || asistentes < 1 || asistentes > MAX_GUESTS) {
-      return json_({ ok: false, error: 'El número de asistentes debe estar entre 1 y ' + MAX_GUESTS + '.' });
-    }
+    var log = getLogSheet_();
 
-    var sheet = getSheet_();
-
-    // --- Evita duplicados (reintentos del mismo envío) ---
-    if (id && isDuplicate_(sheet, id)) {
-      return json_({ ok: true, duplicate: true });
+    // --- Reintento del mismo envío: no se guarda dos veces ---
+    if (id && isDuplicate_(log, id)) {
+      return json_({ ok: true, duplicate: true, respuesta: g.respuesta, confirmados: g.confirmados });
     }
 
-    sheet.appendRow([
-      new Date(),
-      safe_(familia),
-      asistentes,
-      safe_(mensaje),
-      id,
-      safe_(agente)
-    ]);
+    var now = new Date();
+    var fields = { respuesta: respuesta, confirmados: n, fecha: now };
+    if (mensaje) fields.mensaje = safe_(mensaje); // si no escribe mensaje, se conserva el anterior
+    setGuestFields_(g, fields);
 
-    return json_({ ok: true });
+    log.appendRow([now, safe_(g.nombre), n, safe_(mensaje), id, safe_(agente), code, respuesta]);
+
+    return json_({ ok: true, respuesta: respuesta, confirmados: n });
 
   } catch (err) {
     console.error(err);
@@ -90,67 +129,84 @@ function doPost(e) {
 }
 
 /* --------------------------------------------------------------------------
- *  GET: permite comprobar desde el navegador que el Web App funciona
- * ------------------------------------------------------------------------ */
-function doGet() {
-  return json_({ ok: true, service: 'RSVP Bodas de Plata', status: 'activo' });
-}
-
-/* --------------------------------------------------------------------------
- *  setup(): ejecútala UNA VEZ desde el editor para crear las hojas,
- *  encabezados, formato y el resumen automático.
+ *  setup(): ejecútala desde el editor después de importar "Invitados".
+ *  Se puede ejecutar varias veces: no borra respuestas.
  * ------------------------------------------------------------------------ */
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ss.setSpreadsheetTimeZone(TIMEZONE);
 
-  // Hoja de confirmaciones
-  var sheet = getSheet_();
-  var header = sheet.getRange(1, 1, 1, HEADERS.length);
-  header.setValues([HEADERS])
-        .setFontWeight('bold')
-        .setFontColor('#FAF6EE')
-        .setBackground('#0B1A33');
-  sheet.setFrozenRows(1);
-  sheet.getRange('A:A').setNumberFormat('dd/mm/yyyy hh:mm');
-  sheet.getRange('C:C').setHorizontalAlignment('center');
-  sheet.getRange('D:D').setWrap(true);
-  sheet.setColumnWidth(1, 150);
-  sheet.setColumnWidth(2, 260);
-  sheet.setColumnWidth(3, 110);
-  sheet.setColumnWidth(4, 360);
-  sheet.setColumnWidth(5, 120);
-  sheet.setColumnWidth(6, 200);
-  sheet.hideColumns(5, 2); // ID y Dispositivo: técnicos, ocultos por comodidad
+  // ---- Confirmaciones (historial) ----
+  var log = getLogSheet_();
+  log.getRange(1, 1, 1, LOG_HEADERS.length).setValues([LOG_HEADERS])
+     .setFontWeight('bold').setFontColor('#FAF6EE').setBackground('#0B1A33');
+  log.setFrozenRows(1);
+  log.getRange('A:A').setNumberFormat('dd/mm/yyyy hh:mm');
+  log.getRange('D:D').setWrap(true);
 
-  // Hoja de resumen con fórmulas que se actualizan solas
+  // ---- Invitados ----
+  var sheet = ss.getSheetByName(GUESTS_NAME) || ss.insertSheet(GUESTS_NAME, 0);
+  var col = ensureGuestHeaders_(sheet);
+  var lastCol = sheet.getLastColumn();
+  sheet.getRange(1, 1, 1, lastCol)
+       .setFontWeight('bold').setFontColor('#FAF6EE').setBackground('#0B1A33');
+  sheet.setFrozenRows(1);
+  sheet.getRange(1, col.fecha + 1, sheet.getMaxRows(), 1).setNumberFormat('dd/mm/yyyy hh:mm');
+  sheet.getRange(1, col.codigo + 1, sheet.getMaxRows(), 1).setNumberFormat('@'); // códigos como texto
+  sheet.getRange(1, col.mensaje + 1, sheet.getMaxRows(), 1).setWrap(true);
+
+  // Enlace personal para filas que tengan código y no tengan enlace
+  var values = sheet.getDataRange().getValues();
+  for (var r = 1; r < values.length; r++) {
+    var code = normCode_(values[r][col.codigo]);
+    if (code && !values[r][col.enlace]) {
+      sheet.getRange(r + 1, col.enlace + 1).setValue(SITE_URL + '?i=' + code);
+    }
+  }
+
+  // Colores de la columna Respuesta
+  var respRange = sheet.getRange(2, col.respuesta + 1, Math.max(sheet.getMaxRows() - 1, 1), 1);
+  sheet.setConditionalFormatRules([
+    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(RESP_SI)
+      .setBackground('#E3F4E8').setFontColor('#1E6B3A').setRanges([respRange]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(RESP_NO)
+      .setBackground('#FBE7E6').setFontColor('#9B2C24').setRanges([respRange]).build()
+  ]);
+
+  // ---- Resumen ----
+  var L = function (key) { return GUESTS_NAME + '!' + colLetter_(col[key]) + '2:' + colLetter_(col[key]); };
   var summary = ss.getSheetByName(SUMMARY_NAME) || ss.insertSheet(SUMMARY_NAME);
   summary.clear();
-  summary.getRange('A1:B1').setValues([['Resumen de confirmaciones', '']])
+  summary.getRange('A1').setValue('Resumen de invitaciones')
          .setFontWeight('bold').setFontSize(14).setFontColor('#0B1A33');
-  summary.getRange('A3:B5').setValues([
-    ['Familias / registros', '=COUNTA(' + SHEET_NAME + '!B2:B)'],
-    ['Total de asistentes', '=SUM(' + SHEET_NAME + '!C2:C)'],
-    ['Último registro', '=IFERROR(MAX(' + SHEET_NAME + '!A2:A),"—")']
+  summary.getRange('A3:B10').setValues([
+    ['Invitaciones', '=COUNTA(' + L('codigo') + ')'],
+    ['Pases asignados', '=SUM(' + L('pases') + ')'],
+    ['Respondieron', '=COUNTA(' + L('respuesta') + ')'],
+    ['Sin respuesta', '=B3-B5'],
+    ['Invitaciones que asistirán', '=COUNTIF(' + L('respuesta') + ',"' + RESP_SI + '")'],
+    ['Personas confirmadas', '=SUM(' + L('confirmados') + ')'],
+    ['Invitaciones que no asistirán', '=COUNTIF(' + L('respuesta') + ',"' + RESP_NO + '")'],
+    ['Última respuesta', '=IFERROR(IF(MAX(' + L('fecha') + ')=0,"—",MAX(' + L('fecha') + ')),"—")']
   ]);
-  summary.getRange('B5').setNumberFormat('dd/mm/yyyy hh:mm');
-  summary.getRange('A3:A5').setFontWeight('bold');
-  summary.getRange('B3:B5').setFontSize(13).setHorizontalAlignment('left');
-  summary.setColumnWidth(1, 220);
-  summary.setColumnWidth(2, 180);
+  summary.getRange('B10').setNumberFormat('dd/mm/yyyy hh:mm');
+  summary.getRange('A3:A10').setFontWeight('bold');
+  summary.getRange('B3:B10').setFontSize(13).setHorizontalAlignment('left');
+  summary.getRange('B8').setFontWeight('bold').setFontColor('#1E6B3A');
+  summary.setColumnWidth(1, 240);
+  summary.setColumnWidth(2, 160);
 
   SpreadsheetApp.flush();
-  Logger.log('Listo. Ahora ve a Implementar → Nueva implementación → Aplicación web.');
+  Logger.log('Listo: ' + (values.length - 1) + ' invitados. Publica una nueva versión de la implementación.');
 }
 
 /* --------------------------------------------------------------------------
- *  Prueba manual desde el editor (opcional): Ejecutar → testPost
+ *  Pruebas manuales desde el editor (opcional)
  * ------------------------------------------------------------------------ */
-function testPost() {
-  var res = doPost({
-    parameter: { familia: 'Familia de Prueba', asistentes: '3', mensaje: '¡Felicidades!', id: 'test-' + Date.now() }
-  });
-  Logger.log(res.getContent());
+function testGet() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(GUESTS_NAME);
+  var code = sheet.getRange(2, 1).getValue();
+  Logger.log(doGet({ parameter: { i: code } }).getContent());
 }
 
 /* ============================================================================
@@ -172,26 +228,110 @@ function parseRequest_(e) {
   return data;
 }
 
-function getSheet_() {
+/** Busca una invitación por código. Devuelve null si no existe. */
+function findGuest_(code) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(GUESTS_NAME);
+  if (!sheet) return null;
+  var values = sheet.getDataRange().getValues();
+  if (values.length < 2) return null;
+  var col = headerMap_(values[0]);
+  if (col.codigo === undefined || col.nombre === undefined || col.pases === undefined) {
+    throw new Error('La hoja "' + GUESTS_NAME + '" no tiene las columnas Código, Invitado y Pases.');
+  }
+  for (var r = 1; r < values.length; r++) {
+    if (normCode_(values[r][col.codigo]) !== code) continue;
+    var row = values[r];
+    return {
+      sheet: sheet,
+      rowNumber: r + 1,
+      col: col,
+      nombre: clean_(row[col.nombre], 120),
+      pases: parseInt(row[col.pases], 10) || 0,
+      respuesta: col.respuesta !== undefined ? String(row[col.respuesta] || '') : '',
+      confirmados: col.confirmados !== undefined ? (parseInt(row[col.confirmados], 10) || 0) : 0
+    };
+  }
+  return null;
+}
+
+/** Escribe valores en la fila del invitado (solo en columnas que existan). */
+function setGuestFields_(g, fields) {
+  for (var key in fields) {
+    if (g.col[key] === undefined) continue;
+    g.sheet.getRange(g.rowNumber, g.col[key] + 1).setValue(fields[key]);
+  }
+}
+
+/** Mapa clave → índice de columna (base 0), tolerante a acentos y mayúsculas. */
+function headerMap_(headerRow) {
+  var byText = {};
+  for (var i = 0; i < headerRow.length; i++) byText[normText_(headerRow[i])] = i;
+  var map = {};
+  GUEST_COLUMNS.forEach(function (c) {
+    var idx = byText[normText_(c[1])];
+    if (idx !== undefined) map[c[0]] = idx;
+  });
+  return map;
+}
+
+/** Crea los encabezados que falten en "Invitados" y devuelve el mapa de columnas. */
+function ensureGuestHeaders_(sheet) {
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  var header = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var empty = header.every(function (h) { return h === '' || h === null; });
+  if (empty) header = [];
+  var col = headerMap_(header);
+  var next = header.length;
+  GUEST_COLUMNS.forEach(function (c) {
+    if (col[c[0]] === undefined) {
+      sheet.getRange(1, next + 1).setValue(c[1]);
+      col[c[0]] = next++;
+    }
+  });
+  return col;
+}
+
+function getLogSheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(SHEET_NAME);
+  var sheet = ss.getSheetByName(LOG_NAME);
   if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME, 0);
-    sheet.appendRow(HEADERS);
+    sheet = ss.insertSheet(LOG_NAME);
+    sheet.appendRow(LOG_HEADERS);
     sheet.setFrozenRows(1);
   }
   return sheet;
 }
 
-/** Busca el ID en la columna E para no guardar dos veces el mismo envío. */
+/** ¿Ya se guardó un envío con este ID? (columna E del historial) */
 function isDuplicate_(sheet, id) {
   var last = sheet.getLastRow();
   if (last < 2) return false;
-  var found = sheet.getRange(2, 5, last - 1, 1)
-                   .createTextFinder(id)
-                   .matchEntireCell(true)
-                   .findNext();
-  return found !== null;
+  var ids = sheet.getRange(2, 5, last - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (ids[i][0] === id) return true;
+  }
+  return false;
+}
+
+function normCode_(value) {
+  return String(value == null ? '' : value).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+}
+
+function normText_(value) {
+  return String(value == null ? '' : value)
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function colLetter_(index) {
+  var s = '';
+  var n = index + 1;
+  while (n > 0) {
+    var m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
 }
 
 /** Limpia espacios y recorta longitud. */

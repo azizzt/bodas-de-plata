@@ -9,7 +9,6 @@
   "use strict";
 
   var CFG = window.INVITACION_CONFIG || {};
-  var STORAGE_KEY = "bodas-plata-rsvp";
 
   document.documentElement.classList.remove("no-js");
 
@@ -171,29 +170,92 @@
   }
 
   /* ------------------------------------------------------------------------
-     6. Formulario RSVP
+     6. Invitación personalizada + Formulario RSVP
+     ------------------------------------------------------------------------
+     Cada invitado abre su enlace personal:  https://…/?i=CODIGO
+     La página consulta al Apps Script su nombre, pases y respuesta previa.
+     Sin código, se muestra la invitación pero no el formulario.
      ------------------------------------------------------------------------ */
+  var GUEST_CODE = (new URLSearchParams(location.search).get("i") || "")
+    .toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
+
+  // La consulta arranca de inmediato (antes de que termine de cargar la página)
+  var guestRequest = GUEST_CODE ? fetchGuest(GUEST_CODE) : null;
+  if (guestRequest) guestRequest.catch(function () {}); // el error se muestra al terminar de cargar
+
+  function fetchGuest(code) {
+    if (!CFG.SCRIPT_URL) {
+      // Modo demo (sin Apps Script configurado): invitado de ejemplo
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve({ nombre: "Familia de Ejemplo", pases: 4, respuesta: "", confirmados: 0 }); }, 600);
+      });
+    }
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+    return fetch(CFG.SCRIPT_URL + "?i=" + encodeURIComponent(code), { signal: ctrl ? ctrl.signal : undefined })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (timer) clearTimeout(timer);
+        if (data && data.ok && data.invitado) return data.invitado;
+        var err = new Error((data && data.error) || "server");
+        err.notFound = data && data.error === "not_found";
+        throw err;
+      });
+  }
+
+  function plural(n, one, many) { return n === 1 ? one : many; }
+
+  /* Rellena todos los elementos marcados con data-guest="…" */
+  function paintGuest(g) {
+    var map = {
+      nombre: g.nombre,
+      pases: String(g.pases),
+      pasesLabel: plural(g.pases, "pase", "pases"),
+      pasesText: g.pases + " " + plural(g.pases, "lugar", "lugares"),
+      pasesReservados: "Tienes " + g.pases + " " + plural(g.pases, "pase reservado", "pases reservados")
+    };
+    document.querySelectorAll("[data-guest]").forEach(function (el) {
+      var v = map[el.dataset.guest];
+      if (v !== undefined) el.textContent = v;
+    });
+    document.getElementById("heroGuest").hidden = false;
+    document.getElementById("guestPass").hidden = false;
+    document.title = "Invitación para " + g.nombre + " · Bodas de Plata";
+  }
+
   function initRSVP() {
     var form = document.getElementById("rsvpForm");
     if (!form) return;
 
-    var nameInput = document.getElementById("familia");
-    var nameError = document.getElementById("familiaError");
+    var states = {
+      loading: document.getElementById("rsvpLoading"),
+      nocode: document.getElementById("rsvpNoCode"),
+      error: document.getElementById("rsvpError"),
+      form: form,
+      success: document.getElementById("rsvpSuccess")
+    };
+    var errTitle = document.getElementById("rsvpErrorTitle");
+    var errText = document.getElementById("rsvpErrorText");
+    var retryBtn = document.getElementById("retryBtn");
+    var guestsField = document.getElementById("guestsField");
     var guests = document.getElementById("asistentes");
     var message = document.getElementById("mensaje");
     var honeypot = document.getElementById("website");
     var submitBtn = document.getElementById("submitBtn");
     var status = document.getElementById("formStatus");
-    var success = document.getElementById("rsvpSuccess");
+    var successTitle = document.getElementById("successTitle");
     var successText = document.getElementById("successText");
-    var another = document.getElementById("anotherBtn");
+    var changeBtn = document.getElementById("changeBtn");
     var minus = form.querySelector('[data-step="-1"]');
     var plus = form.querySelector('[data-step="1"]');
-    var MAX = Number(CFG.MAX_GUESTS) || 10;
+    var guest = null;
+    var MAX = 1;
 
-    guests.max = MAX;
+    function show(name) {
+      Object.keys(states).forEach(function (k) { states[k].hidden = k !== name; });
+    }
 
-    /* --- Selector numérico --- */
+    /* --- Selector numérico (limitado a los pases de la invitación) --- */
     function clampGuests() {
       var v = parseInt(guests.value, 10);
       if (isNaN(v) || v < 1) v = 1;
@@ -212,113 +274,134 @@
     });
     guests.addEventListener("change", clampGuests);
     guests.addEventListener("blur", clampGuests);
-    clampGuests();
 
-    /* --- Validación --- */
-    function validate() {
-      var name = nameInput.value.trim().replace(/\s+/g, " ");
-      if (name.length < 3) {
-        nameInput.setAttribute("aria-invalid", "true");
-        nameError.textContent = "Por favor escribe el nombre de tu familia o tu nombre completo.";
-        nameInput.focus();
-        return null;
-      }
-      nameInput.removeAttribute("aria-invalid");
-      nameError.textContent = "";
-      return name;
-    }
-    nameInput.addEventListener("input", function () {
-      if (nameInput.getAttribute("aria-invalid")) validate();
+    /* --- Sí / No --- */
+    function attending() { return form.querySelector('input[name="asistira"]:checked').value !== "no"; }
+    form.querySelectorAll('input[name="asistira"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        guestsField.hidden = !attending();
+        submitBtn.querySelector(".btn__label").textContent = attending() ? "Confirmar asistencia" : "Enviar respuesta";
+      });
     });
 
-    /* --- Estado visual --- */
     function setLoading(on) {
       submitBtn.classList.toggle("is-loading", on);
       submitBtn.disabled = on;
-      submitBtn.querySelector(".btn__label").textContent = on ? "Enviando…" : "Confirmar asistencia";
+      submitBtn.querySelector(".btn__label").textContent = on ? "Enviando…" : (attending() ? "Confirmar asistencia" : "Enviar respuesta");
     }
     function setStatus(text, type) {
       status.textContent = text || "";
       status.className = "form-status" + (type ? " is-" + type : "");
     }
-    function showSuccess(name, n) {
-      form.hidden = true;
-      success.hidden = false;
-      successText.textContent = "Registramos a " + name + " con " + n + (n === 1 ? " persona" : " personas") +
-        ". Nos hace muy felices que nos acompañen.";
-      success.focus({ preventScroll: true });
-      success.scrollIntoView({ behavior: "smooth", block: "center" });
+
+    function showSuccess(respuesta, n, animate) {
+      var yes = respuesta !== "No asistirá";
+      states.success.classList.toggle("rsvp-success--no", !yes);
+      successTitle.textContent = yes ? "¡Gracias por confirmar!" : "Gracias por avisarnos";
+      successText.textContent = yes
+        ? "Registramos " + n + " " + plural(n, "persona", "personas") + " para " + guest.nombre + ". ¡Nos hace muy felices que nos acompañen!"
+        : "Registramos que " + guest.nombre + " no podrá asistir. Los tendremos presentes en este día tan especial.";
+      show("success");
+      if (animate) {
+        states.success.focus({ preventScroll: true });
+        states.success.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (yes) confetti();
+      }
     }
 
-    /* Si este dispositivo ya confirmó antes, se muestra el mensaje directamente */
-    try {
-      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (saved && saved.familia) {
-        form.hidden = true;
-        success.hidden = false;
-        successText.textContent = "Ya registramos a " + saved.familia + " con " + saved.asistentes +
-          (saved.asistentes === 1 ? " persona" : " personas") + ". ¡Gracias!";
-      }
-    } catch (e) { /* localStorage no disponible: se ignora */ }
-
-    another.addEventListener("click", function () {
-      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-      form.reset();
+    /* Prepara el formulario con los datos del invitado */
+    function openForm() {
+      MAX = guest.pases;
+      guests.max = MAX;
+      var prevYes = guest.respuesta !== "No asistirá";
+      form.querySelector('input[name="asistira"][value="' + (prevYes ? "si" : "no") + '"]').checked = true;
+      guestsField.hidden = !prevYes;
+      guests.value = guest.confirmados > 0 ? guest.confirmados : MAX;
       clampGuests();
       setStatus("");
-      success.hidden = true;
-      form.hidden = false;
-      nameInput.focus();
-    });
+      setLoading(false);
+      show("form");
+    }
+
+    function showError(err) {
+      if (err && err.notFound) {
+        errTitle.textContent = "No encontramos esta invitación";
+        errText.textContent = "Revisa que el enlace esté completo o escríbenos por WhatsApp para ayudarte.";
+        retryBtn.hidden = true;
+      } else {
+        errTitle.textContent = "No pudimos cargar tu invitación";
+        errText.textContent = "Revisa tu conexión a internet e inténtalo de nuevo.";
+        retryBtn.hidden = false;
+      }
+      show("error");
+    }
+
+    function load(request) {
+      show("loading");
+      request.then(function (g) {
+        guest = g;
+        paintGuest(g);
+        if (!(g.pases >= 1)) {
+          errTitle.textContent = "Tu invitación está en preparación";
+          errText.textContent = "Escríbenos por WhatsApp y con gusto te ayudamos.";
+          retryBtn.hidden = true;
+          show("error");
+        } else if (g.respuesta) {
+          showSuccess(g.respuesta, g.confirmados, false);
+        } else {
+          openForm();
+        }
+      }).catch(function (err) {
+        console.error("[Invitación]", err);
+        showError(err);
+      });
+    }
+
+    if (!GUEST_CODE) {
+      show("nocode");
+      return;
+    }
+    load(guestRequest);
+    retryBtn.addEventListener("click", function () { load(fetchGuest(GUEST_CODE)); });
+    changeBtn.addEventListener("click", openForm);
 
     /* --- Envío --- */
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       setStatus("");
-
-      var name = validate();
-      if (!name) return;
-      var n = clampGuests();
+      var yes = attending();
+      var n = yes ? clampGuests() : 0;
 
       // Bot detectado por el campo trampa: fingimos éxito sin enviar.
-      if (honeypot.value) { showSuccess(name, n); return; }
+      if (honeypot.value) { showSuccess(yes ? "Asistirá" : "No asistirá", n, true); return; }
 
       var payload = {
         id: makeId(),                 // evita registros duplicados si se reintenta
-        familia: name,
+        codigo: GUEST_CODE,
+        asistira: yes ? "si" : "no",
         asistentes: n,
         mensaje: message.value.trim().slice(0, 500),
         userAgent: navigator.userAgent.slice(0, 150)
       };
 
-      // Modo demo: aún no se configuró la URL del Apps Script.
-      if (!CFG.SCRIPT_URL) {
-        setLoading(true);
-        setTimeout(function () {
-          setLoading(false);
-          console.warn("[RSVP] Modo demo: configura SCRIPT_URL en js/config.js para guardar en Google Sheets.", payload);
-          finish(payload);
-        }, 900);
-        return;
-      }
-
       setLoading(true);
-      sendRSVP(payload)
-        .then(function () { finish(payload); })
-        .catch(function (err) {
-          console.error("[RSVP]", err);
-          setStatus("No pudimos registrar tu confirmación. Revisa tu conexión e inténtalo de nuevo, o escríbenos por WhatsApp.", "error");
-        })
-        .then(function () { setLoading(false); });
-    });
+      var send = CFG.SCRIPT_URL
+        ? sendRSVP(payload)
+        : new Promise(function (r) { setTimeout(function () { r({ ok: true }); }, 700); }); // modo demo
 
-    function finish(payload) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ familia: payload.familia, asistentes: payload.asistentes }));
-      } catch (e) {}
-      showSuccess(payload.familia, payload.asistentes);
-      confetti();
-    }
+      send.then(function () {
+        guest.respuesta = yes ? "Asistirá" : "No asistirá";
+        guest.confirmados = n;
+        setLoading(false);
+        showSuccess(guest.respuesta, n, true);
+      }).catch(function (err) {
+        console.error("[RSVP]", err);
+        setLoading(false);
+        setStatus(err && err.userMessage
+          ? err.userMessage
+          : "No pudimos registrar tu respuesta. Revisa tu conexión e inténtalo de nuevo, o escríbenos por WhatsApp.", "error");
+      });
+    });
   }
 
   /* Envía los datos al Web App de Google Apps Script.
@@ -331,7 +414,11 @@
     return fetch(CFG.SCRIPT_URL, { method: "POST", body: body, redirect: "follow" })
       .then(function (res) { return res.json(); })
       .then(function (data) {
-        if (!data || data.ok !== true) throw new Error((data && data.error) || "Respuesta inválida");
+        if (!data || data.ok !== true) {
+          var e = new Error((data && data.error) || "Respuesta inválida");
+          e.userMessage = data && data.error;   // mensaje del servidor, listo para mostrar
+          throw e;
+        }
         return data;
       })
       .catch(function (err) {

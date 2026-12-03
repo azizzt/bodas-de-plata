@@ -164,6 +164,54 @@
     }
     .date, .phrase { font-variant-numeric: lining-nums; }
 
+    /* ---------- Invitado y pases (sobre personalizado) ---------- */
+    .guest { margin-top: 4mm; width: 100%; }
+    .page > * { flex-shrink: 0; }   /* ningún bloque se aplasta si falta espacio */
+
+    /* Sobre personalizado: se compacta un poco para dar lugar al nombre y los pases */
+    .page.is-personal .envelope { width: 74mm; margin-top: 5mm; }
+    .page.is-personal .date { margin-top: 5.5mm; }
+    .page.is-personal .divider { margin-top: 4.5mm; }
+    .page.is-personal .guest { margin-bottom: 5mm; }
+    .guest__label {
+      font-size: 2.3mm;
+      font-weight: 600;
+      letter-spacing: 0.9mm;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .guest__name {
+      margin-top: 1.6mm;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-weight: 600;
+      font-size: 6.2mm;
+      line-height: 1.15;
+      color: var(--ivory);
+      text-wrap: balance;
+    }
+    .guest__name.is-long { font-size: 5.3mm; }
+    .guest__passes {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 1.6mm;
+      margin-top: 2.8mm;
+      padding: 1mm 5mm 1.2mm;
+      border: 0.3mm solid var(--gold);
+      border-radius: 10mm;
+      font-size: 2.4mm;
+      font-weight: 600;
+      letter-spacing: 0.7mm;
+      text-transform: uppercase;
+      color: var(--gold-lt);
+    }
+    .guest__passes strong {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-size: 5.4mm;
+      letter-spacing: 0;
+      color: var(--gold);
+      font-variant-numeric: lining-nums;
+    }
+
     /* ---------- Botón (enlace clicable en el PDF) ---------- */
     .cta {
       margin-top: auto;
@@ -264,7 +312,14 @@
     <p class="place">San Lorenzo Cacaotepec, Oaxaca</p>
 
     <div class="divider" aria-hidden="true"><span></span></div>
-    <p class="phrase">“¡25 años de unión<br/>merecen celebrarse!”</p>
+    <p class="phrase" id="phrase">“¡25 años de unión<br/>merecen celebrarse!”</p>
+
+    <!-- Solo en sobres personalizados (parámetros ?nombre=…&pases=…) -->
+    <div class="guest" id="guest" hidden>
+      <p class="guest__label">Invitación para</p>
+      <p class="guest__name" id="guestName"></p>
+      <p class="guest__passes"><strong id="guestPasses"></strong><span id="guestPassesLabel">pases</span></p>
+    </div>
 
     <a class="cta js-link" href="#">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
@@ -281,6 +336,22 @@
     var param = new URLSearchParams(location.search).get("url");
     var url = /^https?:\/\//i.test(param || "") ? param : DEFAULT_URL;
     document.querySelectorAll(".js-link").forEach(function (a) { a.href = url; });
+
+    /* Sobre personalizado: sobre.html?url=…&nombre=Familia%20Pérez&pases=4 */
+    var q = new URLSearchParams(location.search);
+    var nombre = (q.get("nombre") || "").trim();
+    var pases = parseInt(q.get("pases"), 10);
+    if (nombre && pases > 0) {
+      var nameEl = document.getElementById("guestName");
+      nameEl.textContent = nombre;
+      if (nombre.length > 24) nameEl.classList.add("is-long");
+      document.getElementById("guestPasses").textContent = pases;
+      document.getElementById("guestPassesLabel").textContent = pases === 1 ? "pase" : "pases";
+      document.getElementById("guest").hidden = false;
+      document.getElementById("phrase").hidden = true;
+      document.querySelector(".page").classList.add("is-personal");
+      document.title = "Invitación para " + nombre + " · Bodas de Plata";
+    }
   </script>
 </body>
 </html>

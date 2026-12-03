@@ -13,9 +13,12 @@ Invitacion/
 │   ├── og-image.jpg        ← Imagen de vista previa al compartir por WhatsApp (1200×630)
 │   └── favicon.svg
 ├── apps-script/Code.gs     ← Backend gratuito (Google Apps Script)
+├── tools/preparar-invitados.py ← Asigna códigos y crea privado/ a partir del Excel
+├── privado/                ← 🔒 Lista, códigos, sobres individuales y hoja de envío (NO se sube)
 ├── sobre/
 │   ├── sobre.html          ← Plantilla del sobre (108×192 mm, vertical para celular)
-│   ├── generar-pdf.ps1     ← Exporta el sobre a PDF con el enlace correcto
+│   ├── generar-pdf.ps1     ← Exporta el sobre general a PDF
+│   ├── generar-sobres.ps1  ← Genera un sobre personalizado por invitado
 │   └── Sobre-Bodas-de-Plata.pdf  ← PDF de muestra (enlace provisional)
 └── tools/og-image.html     ← Plantilla de la imagen de vista previa
 ```
@@ -126,25 +129,91 @@ porque algunos visores de PDF en Android no abren enlaces directamente.
 
 ---
 
-## Paso 5 · Probar antes de enviar
+## Paso 5 · Invitaciones personalizadas (un sobre y un enlace por invitado)
 
-1. Abre tu sitio en el celular, confirma con "Familia de Prueba" y verifica que aparezca en la hoja
-   **Confirmaciones**.
-2. Borra esa fila de prueba.
-3. Revisa el botón de WhatsApp, los dos botones de "Cómo llegar" y la cuenta regresiva.
+Cada invitado recibe **su propio sobre PDF** con su nombre y número de pases. El botón abre **su
+enlace personal** (`…/bodas-de-plata/?i=CODIGO`), donde:
 
-> Mientras `SCRIPT_URL` esté vacío, el formulario funciona en **modo demo**: muestra la confirmación
-> pero no guarda nada. Útil para revisar el diseño.
->
-> Cada celular recuerda que ya confirmó y muestra "¡Gracias por confirmar!". Para registrar a otra
-> familia desde el mismo teléfono, usa el enlace **"Registrar otra familia"**.
+- La portada dice *"Con cariño para …"* y aparece su **pase personal** con los lugares reservados.
+- El formulario ya trae su nombre; elige **"Sí, ahí estaremos"** o **"No podremos asistir"** y el número
+  de personas, que **no puede superar sus pases** (también lo valida el servidor).
+- Si vuelve a abrir el enlace, ve su respuesta y puede **modificarla** (se actualiza su misma fila).
+- El enlace general (sin código) muestra la invitación, pero pide usar el enlace personal para confirmar.
+
+> 🔒 La lista de invitados vive en la carpeta `privado/` y en tu Google Sheet. **No se sube a GitHub**
+> (el repositorio es público). La página solo consulta los datos del código que se abrió.
+
+### 5.1 Preparar la lista (en tu computadora)
+
+```powershell
+python tools\preparar-invitados.py "C:\Users\luis2\Downloads\Invitados.xlsx"
+```
+
+El Excel necesita las columnas **Invitado** y **Pases** (opcional: **Teléfono**). Se crea `privado/` con:
+
+| Archivo | Para qué |
+|---|---|
+| `invitados.csv` | Lista maestra con el **código personal** de cada invitado. Si corres el script otra vez (por ejemplo, agregaste invitados), **los códigos existentes se conservan**. |
+| `Invitados-para-Google-Sheets.xlsx` | Para importar en Google Sheets (paso 5.2). |
+| `envio.html` | **Hoja de envío**: ábrela con doble clic. Un botón de WhatsApp por invitado con el mensaje y su enlace ya escritos, botón para abrir su PDF y casilla de "Enviado". |
+
+Los invitados con **0 pases** o sin número no reciben sobre, y su enlace muestra "Tu invitación está en
+preparación" hasta que les asignes pases.
+
+### 5.2 Cargar la lista en Google Sheets y actualizar el script
+
+1. Abre tu hoja de cálculo de RSVP → **Archivo → Importar → Subir** →
+   `privado/Invitados-para-Google-Sheets.xlsx` → **Insertar hojas nuevas** → Importar datos.
+   Se crea la pestaña **Invitados**.
+2. **Extensiones → Apps Script** → reemplaza todo el código por el nuevo `apps-script/Code.gs` → Guardar.
+3. Elige la función **`setup`** → ▶ **Ejecutar**. (Formatea la hoja, colorea las respuestas y rehace el **Resumen**.)
+4. **Implementar → Administrar implementaciones → ✏️ Editar → Versión: Nueva versión → Implementar.**
+   La URL `/exec` **no cambia**, así que no hay que tocar `js/config.js`.
+5. Prueba: abre `TU_URL/exec?i=` + un código de `invitados.csv`. Debe responder con el nombre y los pases.
+
+**Hoja "Invitados"** (las 4 últimas columnas las llena el sistema):
+
+| Código | Invitado | Pases | Teléfono | Enlace | Respuesta | Asistentes confirmados | Mensaje | Fecha de respuesta |
+|---|---|---|---|---|---|---|---|---|
+
+Puedes **cambiar nombres o pases directamente en la hoja**: la invitación web lo refleja al instante
+(solo regenera el PDF de esa persona si cambió su nombre o sus pases). Para **agregar** invitados,
+agrégalos al Excel original, repite 5.1 y 5.3, y copia sus filas nuevas a la hoja **Invitados**.
+
+La hoja **Confirmaciones** queda como historial de cada envío (incluye cambios de respuesta).
+
+### 5.3 Generar los sobres PDF
+
+```powershell
+powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1
+```
+
+Crea `privado/sobres/NN - Nombre.pdf` (≈90 KB cada uno, ~1 segundo por sobre). Para regenerar solo uno:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1 -Solo "Adair"
+```
+
+### 5.4 Enviar
+
+Abre `privado/envio.html`, pulsa **WhatsApp** en cada invitado (se abre el chat con el mensaje y su
+enlace), adjunta su PDF (**Abrir PDF** te muestra cuál) y marca **Enviado**. Puedes editar el texto del
+mensaje desde la misma página.
+
+## Paso 6 · Probar antes de enviar
+
+1. Abre en tu celular el enlace personal de un invitado de confianza, responde, y verifica que su fila
+   en **Invitados** muestre la respuesta y que **Resumen** se actualice.
+2. Prueba "Modificar mi respuesta" y luego borra los datos de prueba de las columnas Respuesta,
+   Asistentes confirmados, Mensaje y Fecha de respuesta (y la fila de **Confirmaciones**).
+
+> Mientras `SCRIPT_URL` esté vacío, la página funciona en **modo demo** con un invitado de ejemplo.
 
 ## Consultar las confirmaciones
 
-- Hoja **Confirmaciones**: una fila por familia, en orden de llegada.
-- Hoja **Resumen**: total de familias y total de asistentes, actualizados al instante.
-- Tip: instala la app de **Google Sheets** en tu celular y activa notificaciones
-  (Herramientas → Reglas de notificación) para enterarte de cada nueva confirmación.
+- Pestaña **Invitados**: quién respondió y cuántos van (verde = asistirá, rojo = no asistirá).
+- Pestaña **Resumen**: invitaciones, pases asignados, respondieron, sin respuesta y **personas confirmadas**.
+- Tip: con la app de **Google Sheets** en tu celular puedes activar notificaciones de cambios.
 
 ---
 
@@ -168,10 +237,11 @@ porque algunos visores de PDF en Android no abren enlaces directamente.
 
 | Qué | Dónde |
 |---|---|
-| URL del script, fecha, WhatsApp, máximo de asistentes | `js/config.js` |
+| URL del script, fecha, WhatsApp | `js/config.js` |
 | Fecha límite para confirmar ("antes del 15 de diciembre") | `index.html`, sección RSVP |
 | Hora de la recepción ("Al concluir la misa") | `index.html`, sección Itinerario |
-| Máximo de asistentes en el servidor | `MAX_GUESTS` en `apps-script/Code.gs` (igual que en `config.js`) |
+| Nombres y pases de cada invitado | Hoja **Invitados** en Google Sheets (y regenerar su sobre) |
+| Texto del mensaje de WhatsApp | En `privado/envio.html` ("Editar el mensaje de WhatsApp") |
 | Colores | variables `:root` al inicio de `css/styles.css` |
 
 Para ver la página en tu computadora sin publicarla: `python -m http.server 8080` dentro de la carpeta

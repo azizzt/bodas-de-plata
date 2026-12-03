@@ -20,6 +20,6 @@ window.INVITACION_CONFIG = {
   WHATSAPP_NUMBER: "529511856686",
   WHATSAPP_MESSAGE: "¡Hola! Tengo una duda sobre la celebración de las Bodas de Plata de Eloísa y José Luis.",
 
-  /* Límite del selector de asistentes por registro. */
-  MAX_GUESTS: 10,
+  /* El número máximo de asistentes ya no se configura aquí:
+     cada invitación tiene sus propios pases en la hoja "Invitados". */
 };
