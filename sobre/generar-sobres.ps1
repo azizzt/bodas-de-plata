@@ -6,7 +6,7 @@
 
   Uso (desde la carpeta del proyecto):
     powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1
-    powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1 -Solo "Adair Cruz Santos"
+    powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1 -Solo "Familia Pérez"
 
   Resultado: privado\sobres\NN - Nombre.pdf   (carpeta privada, no se sube a GitHub)
 #>

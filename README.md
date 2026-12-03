@@ -191,7 +191,7 @@ powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1
 Crea `privado/sobres/NN - Nombre.pdf` (≈90 KB cada uno, ~1 segundo por sobre). Para regenerar solo uno:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1 -Solo "Adair"
+powershell -ExecutionPolicy Bypass -File sobre\generar-sobres.ps1 -Solo "Pérez"
 ```
 
 ### 5.4 Enviar
