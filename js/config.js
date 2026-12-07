@@ -20,6 +20,8 @@ window.INVITACION_CONFIG = {
   WHATSAPP_NUMBER: "529511856686",
   WHATSAPP_MESSAGE: "¡Hola! Tengo una duda sobre la celebración de las Bodas de Plata de Eloísa y José Luis.",
 
-  /* El número máximo de asistentes ya no se configura aquí:
-     cada invitación tiene sus propios pases en la hoja "Invitados". */
+  /* Máximo de personas por registro en la INVITACIÓN GENERAL (enlace sin código).
+     Debe coincidir con MAX_GUESTS de apps-script/Code.gs.
+     Las invitaciones personales usan los pases de cada invitado (hoja "Invitados"). */
+  MAX_GUESTS: 10
 };

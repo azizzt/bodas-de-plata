@@ -7,14 +7,18 @@
  *    • Invitados       Lista maestra: Código | Invitado | Pases | Teléfono | Enlace |
  *                      Respuesta | Asistentes confirmados | Mensaje | Fecha de respuesta
  *                      (las 4 últimas columnas las llena el sistema).
- *    • Confirmaciones  Historial de cada envío del formulario (incluye cambios).
- *    • Resumen         Totales automáticos.
+ *    • Confirmaciones  Historial de cada envío de las invitaciones personales (incluye cambios).
+ *    • Invitación general  Registros del enlace general (sin código), como la
+ *                      invitación original: Familia | Asistentes | Mensaje.
+ *    • Resumen         Totales automáticos (personales, general y total).
  *
  *  Peticiones:
  *    GET  ?i=CODIGO    → datos públicos de la invitación (nombre, pases, respuesta).
  *    POST codigo, asistira (si|no), asistentes, mensaje, id
  *                      → guarda/actualiza la respuesta. Nunca acepta más
  *                        asistentes que los pases asignados.
+ *    POST (sin código) familia, asistentes, mensaje, id
+ *                      → invitación general: agrega un registro (1 a MAX_GUESTS).
  *
  *  ACTUALIZAR (ver README.md):
  *    1. Pega este archivo completo en el editor de Apps Script y guarda.
@@ -27,6 +31,8 @@
 
 /** Configuración */
 var LOG_NAME = 'Confirmaciones';
+var GENERAL_NAME = 'Invitación general';
+var MAX_GUESTS = 10;      // Máximo por registro en la invitación general (igual que js/config.js)
 var GUESTS_NAME = 'Invitados';
 var SUMMARY_NAME = 'Resumen';
 var SITE_URL = 'https://azizzt.github.io/bodas-de-plata/';
@@ -37,6 +43,11 @@ var RESP_NO = 'No asistirá';
 var LOG_HEADERS = [
   'Fecha/Hora de registro', 'Nombre de la familia', 'Número de asistentes',
   'Mensaje para los novios', 'ID', 'Dispositivo', 'Código', 'Respuesta'
+];
+
+var GENERAL_HEADERS = [
+  'Fecha/Hora de registro', 'Nombre de la familia', 'Número de asistentes',
+  'Mensaje para los novios', 'ID', 'Dispositivo'
 ];
 
 /** Columnas de "Invitados": clave interna → encabezado. El orden puede cambiar en la hoja. */
@@ -87,7 +98,7 @@ function doPost(e) {
     if (data.website) return json_({ ok: true });
 
     var code = normCode_(data.codigo);
-    if (!code) return json_({ ok: false, error: 'Para confirmar, abre el enlace personal de tu invitación.' });
+    if (!code) return registerGeneral_(data);   // enlace general (sin código)
 
     var g = findGuest_(code);
     if (!g) return json_({ ok: false, error: 'No encontramos tu invitación. Escríbenos por WhatsApp.' });
@@ -129,6 +140,31 @@ function doPost(e) {
 }
 
 /* --------------------------------------------------------------------------
+ *  Invitación general: cada envío es un registro nuevo (como la original).
+ *  Se llama dentro de doPost, con el candado ya tomado.
+ * ------------------------------------------------------------------------ */
+function registerGeneral_(data) {
+  var familia = clean_(data.familia, 100);
+  var asistentes = parseInt(data.asistentes, 10);
+  var mensaje = clean_(data.mensaje, 500);
+  var id = clean_(data.id, 64);
+  var agente = clean_(data.userAgent, 150);
+
+  if (familia.length < 3) {
+    return json_({ ok: false, error: 'Escribe el nombre de tu familia o tu nombre completo.' });
+  }
+  if (isNaN(asistentes) || asistentes < 1 || asistentes > MAX_GUESTS) {
+    return json_({ ok: false, error: 'El número de asistentes debe estar entre 1 y ' + MAX_GUESTS + '.' });
+  }
+
+  var sheet = getGeneralSheet_();
+  if (id && isDuplicate_(sheet, id)) return json_({ ok: true, duplicate: true });
+
+  sheet.appendRow([new Date(), safe_(familia), asistentes, safe_(mensaje), id, safe_(agente)]);
+  return json_({ ok: true });
+}
+
+/* --------------------------------------------------------------------------
  *  setup(): ejecútala desde el editor después de importar "Invitados".
  *  Se puede ejecutar varias veces: no borra respuestas.
  * ------------------------------------------------------------------------ */
@@ -143,6 +179,18 @@ function setup() {
   log.setFrozenRows(1);
   log.getRange('A:A').setNumberFormat('dd/mm/yyyy hh:mm');
   log.getRange('D:D').setWrap(true);
+
+  // ---- Invitación general ----
+  var gen = getGeneralSheet_();
+  gen.getRange(1, 1, 1, GENERAL_HEADERS.length).setValues([GENERAL_HEADERS])
+     .setFontWeight('bold').setFontColor('#FAF6EE').setBackground('#0B1A33');
+  gen.setFrozenRows(1);
+  gen.getRange('A:A').setNumberFormat('dd/mm/yyyy hh:mm');
+  gen.getRange('C:C').setHorizontalAlignment('center');
+  gen.getRange('D:D').setWrap(true);
+  gen.setColumnWidth(1, 150);
+  gen.setColumnWidth(2, 260);
+  gen.setColumnWidth(4, 320);
 
   // ---- Invitados ----
   var sheet = ss.getSheetByName(GUESTS_NAME) || ss.insertSheet(GUESTS_NAME, 0);
@@ -177,8 +225,10 @@ function setup() {
   var L = function (key) { return GUESTS_NAME + '!' + colLetter_(col[key]) + '2:' + colLetter_(col[key]); };
   var summary = ss.getSheetByName(SUMMARY_NAME) || ss.insertSheet(SUMMARY_NAME);
   summary.clear();
+  var G = function (letter) { return "'" + GENERAL_NAME + "'!" + letter + '2:' + letter; };
   summary.getRange('A1').setValue('Resumen de invitaciones')
          .setFontWeight('bold').setFontSize(14).setFontColor('#0B1A33');
+  summary.getRange('A2').setValue('Invitaciones personales').setFontColor('#8C6A33').setFontWeight('bold');
   summary.getRange('A3:B10').setValues([
     ['Invitaciones', '=COUNTA(' + L('codigo') + ')'],
     ['Pases asignados', '=SUM(' + L('pases') + ')'],
@@ -189,11 +239,23 @@ function setup() {
     ['Invitaciones que no asistirán', '=COUNTIF(' + L('respuesta') + ',"' + RESP_NO + '")'],
     ['Última respuesta', '=IFERROR(IF(MAX(' + L('fecha') + ')=0,"—",MAX(' + L('fecha') + ')),"—")']
   ]);
+  summary.getRange('A12').setValue('Invitación general (enlace sin código)').setFontColor('#8C6A33').setFontWeight('bold');
+  summary.getRange('A13:B15').setValues([
+    ['Registros', '=COUNTA(' + G('B') + ')'],
+    ['Personas confirmadas', '=SUM(' + G('C') + ')'],
+    ['Último registro', '=IFERROR(IF(MAX(' + G('A') + ')=0,"—",MAX(' + G('A') + ')),"—")']
+  ]);
+  summary.getRange('A17:B17').setValues([['TOTAL DE PERSONAS CONFIRMADAS', '=B8+B14']]);
+
   summary.getRange('B10').setNumberFormat('dd/mm/yyyy hh:mm');
-  summary.getRange('A3:A10').setFontWeight('bold');
-  summary.getRange('B3:B10').setFontSize(13).setHorizontalAlignment('left');
+  summary.getRange('B15').setNumberFormat('dd/mm/yyyy hh:mm');
+  summary.getRange('A3:A17').setFontWeight('bold');
+  summary.getRange('B3:B17').setFontSize(13).setHorizontalAlignment('left');
   summary.getRange('B8').setFontWeight('bold').setFontColor('#1E6B3A');
-  summary.setColumnWidth(1, 240);
+  summary.getRange('B14').setFontWeight('bold').setFontColor('#1E6B3A');
+  summary.getRange('A17:B17').setFontColor('#0B1A33').setBackground('#F1E9D8');
+  summary.getRange('B17').setFontSize(15);
+  summary.setColumnWidth(1, 300);
   summary.setColumnWidth(2, 160);
 
   SpreadsheetApp.flush();
@@ -297,6 +359,17 @@ function getLogSheet_() {
   if (!sheet) {
     sheet = ss.insertSheet(LOG_NAME);
     sheet.appendRow(LOG_HEADERS);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getGeneralSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(GENERAL_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(GENERAL_NAME);
+    sheet.appendRow(GENERAL_HEADERS);
     sheet.setFrozenRows(1);
   }
   return sheet;

@@ -4,7 +4,8 @@ Prepara las invitaciones personalizadas a partir de la lista de invitados (Excel
 Uso:
     python tools/preparar-invitados.py "C:/ruta/Invitados.xlsx"
 
-Lee la primera hoja (columnas "Invitado" y "Pases"; "Teléfono" opcional) y genera en
+Lee la primera hoja (columnas "Invitado" y "Pases"; "Teléfono" opcional). Los invitados con
+0 pases o sin número se omiten (no se invitan). Genera en
 la carpeta privado/ (que NO se sube a GitHub):
 
   - invitados.csv                       Lista maestra con el código personal de cada invitado.
@@ -236,9 +237,14 @@ def main():
 
     used = set(existing.values())
     guests = []
+    omitidos = []
     for row in rows[1:]:
         name = clean_name(row[c_name] if c_name < len(row) else "")
         if not name:
+            continue
+        passes = to_int(row[c_pass]) if c_pass is not None and c_pass < len(row) else 0
+        if passes < 1:
+            omitidos.append(name)          # 0 pases o vacío = no se invita
             continue
         code = existing.get(norm(name))
         while not code:
@@ -247,7 +253,6 @@ def main():
                 code = cand
         used.add(code)
         num = len(guests) + 1
-        passes = to_int(row[c_pass]) if c_pass is not None and c_pass < len(row) else 0
         phone = clean_phone(row[c_tel]) if c_tel is not None and c_tel < len(row) else ""
         guests.append({
             "Numero": num,
@@ -256,7 +261,7 @@ def main():
             "Pases": passes,
             "Telefono": phone,
             "Enlace": f"{SITE_URL}?i={code}",
-            "Archivo PDF": f"{num:02d} - {safe_filename(name)}.pdf" if passes > 0 else "",
+            "Archivo PDF": f"{num:02d} - {safe_filename(name)}.pdf",
         })
 
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -272,11 +277,10 @@ def main():
     write_xlsx(os.path.join(OUT_DIR, "Invitados-para-Google-Sheets.xlsx"), "Invitados", sheet_rows)
     write_envio(os.path.join(OUT_DIR, "envio.html"), guests)
 
-    sin_pases = [g["Invitado"] for g in guests if g["Pases"] < 1]
     print(f"Invitados: {len(guests)} | Pases asignados: {sum(g['Pases'] for g in guests)}")
     print(f"Archivos en: {OUT_DIR}")
-    if sin_pases:
-        print("Sin pases (no se genera sobre): " + "; ".join(sin_pases))
+    if omitidos:
+        print("Omitidos por tener 0 pases o vacío (no se invitan): " + "; ".join(omitidos))
 
 
 if __name__ == "__main__":

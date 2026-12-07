@@ -138,7 +138,10 @@ enlace personal** (`…/bodas-de-plata/?i=CODIGO`), donde:
 - El formulario ya trae su nombre; elige **"Sí, ahí estaremos"** o **"No podremos asistir"** y el número
   de personas, que **no puede superar sus pases** (también lo valida el servidor).
 - Si vuelve a abrir el enlace, ve su respuesta y puede **modificarla** (se actualiza su misma fila).
-- El enlace general (sin código) muestra la invitación, pero pide usar el enlace personal para confirmar.
+- El **enlace general** (sin código, `…/bodas-de-plata/`) sigue funcionando **igual que la invitación
+  original** y de forma independiente: cualquiera escribe el nombre de su familia y el número de personas
+  (máximo 10, `MAX_GUESTS`). Se guarda en la pestaña **Invitación general**. Úsalo con el sobre general
+  (`sobre/Sobre-Bodas-de-Plata.pdf`) para quien no esté en la lista.
 
 > 🔒 La lista de invitados vive en la carpeta `privado/` y en tu Google Sheet. **No se sube a GitHub**
 > (el repositorio es público). La página solo consulta los datos del código que se abrió.
@@ -157,8 +160,9 @@ El Excel necesita las columnas **Invitado** y **Pases** (opcional: **Teléfono**
 | `Invitados-para-Google-Sheets.xlsx` | Para importar en Google Sheets (paso 5.2). |
 | `envio.html` | **Hoja de envío**: ábrela con doble clic. Un botón de WhatsApp por invitado con el mensaje y su enlace ya escritos, botón para abrir su PDF y casilla de "Enviado". |
 
-Los invitados con **0 pases** o sin número no reciben sobre, y su enlace muestra "Tu invitación está en
-preparación" hasta que les asignes pases.
+Los renglones con **0 pases** o sin número **se omiten** (se consideran no invitados): no reciben código,
+sobre ni fila en la hoja. Si en la hoja de Google le pones 0 pases a alguien, su enlace muestra
+"Tu invitación está en preparación".
 
 ### 5.2 Cargar la lista en Google Sheets y actualizar el script
 
@@ -180,7 +184,8 @@ Puedes **cambiar nombres o pases directamente en la hoja**: la invitación web l
 (solo regenera el PDF de esa persona si cambió su nombre o sus pases). Para **agregar** invitados,
 agrégalos al Excel original, repite 5.1 y 5.3, y copia sus filas nuevas a la hoja **Invitados**.
 
-La hoja **Confirmaciones** queda como historial de cada envío (incluye cambios de respuesta).
+La hoja **Confirmaciones** queda como historial de cada envío personal (incluye cambios de respuesta).
+La hoja **Invitación general** guarda los registros del enlace general (se crea sola con `setup`).
 
 ### 5.3 Generar los sobres PDF
 
@@ -212,7 +217,9 @@ mensaje desde la misma página.
 ## Consultar las confirmaciones
 
 - Pestaña **Invitados**: quién respondió y cuántos van (verde = asistirá, rojo = no asistirá).
-- Pestaña **Resumen**: invitaciones, pases asignados, respondieron, sin respuesta y **personas confirmadas**.
+- Pestaña **Invitación general**: registros del enlace general (familia, personas, mensaje).
+- Pestaña **Resumen**: invitaciones, pases asignados, respondieron, sin respuesta y **personas confirmadas**
+  (personales), los registros de la invitación general y el **total de personas confirmadas**.
 - Tip: con la app de **Google Sheets** en tu celular puedes activar notificaciones de cambios.
 
 ---

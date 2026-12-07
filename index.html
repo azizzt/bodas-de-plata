@@ -259,13 +259,56 @@
             <p>Cargando tu invitación…</p>
           </div>
 
-          <!-- Estado: se abrió el enlace general (sin código personal) -->
-          <div class="rsvp-state" id="rsvpNoCode" hidden>
-            <svg class="state-icon" viewBox="0 0 64 48" aria-hidden="true"><rect x="2" y="2" width="60" height="44" rx="3"/><path d="M2 5l30 22L62 5"/></svg>
-            <h3>Tu invitación es personal</h3>
-            <p>Para confirmar tu asistencia, abre el enlace o el sobre que te enviamos por WhatsApp.
-               Si no lo encuentras, escríbenos y con gusto te lo reenviamos.</p>
+          <!-- ===== Invitación GENERAL (enlace sin código): formulario abierto ===== -->
+          <form id="generalForm" class="rsvp-form" novalidate hidden>
+            <div class="field">
+              <label for="gFamilia">Nombre de la familia o invitado</label>
+              <input id="gFamilia" name="familia" type="text" required maxlength="100"
+                     autocomplete="name" placeholder="Ej. Familia Hernández López" />
+              <p class="field__error" id="gFamiliaError" role="alert"></p>
+            </div>
+
+            <div class="field">
+              <label for="gAsistentes">Número de personas que asistirán</label>
+              <div class="stepper">
+                <button type="button" class="stepper__btn" data-step="-1" aria-label="Quitar una persona">−</button>
+                <input id="gAsistentes" name="asistentes" type="number" inputmode="numeric"
+                       min="1" max="10" value="1" required aria-describedby="gAsistentesHint" />
+                <button type="button" class="stepper__btn" data-step="1" aria-label="Agregar una persona">+</button>
+              </div>
+              <p class="field__hint" id="gAsistentesHint">Incluyéndote a ti.</p>
+            </div>
+
+            <div class="field">
+              <label for="gMensaje">Mensaje para los novios <span class="optional">(opcional)</span></label>
+              <textarea id="gMensaje" name="mensaje" rows="3" maxlength="500"
+                        placeholder="Unas palabras de cariño para Eloísa y José Luis…"></textarea>
+            </div>
+
+            <!-- Campo trampa anti-spam: los humanos no lo ven -->
+            <div class="hp" aria-hidden="true">
+              <label for="gWebsite">No llenar</label>
+              <input id="gWebsite" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+
+            <button type="submit" class="btn btn--gold btn--block" id="gSubmitBtn">
+              <span class="btn__label">Confirmar asistencia</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+            <p class="form-status" id="gFormStatus" role="status"></p>
+          </form>
+
+          <div class="rsvp-success" id="generalSuccess" hidden tabindex="-1">
+            <svg class="check" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="29" />
+              <path d="M19 33l9 9 17-19" />
+            </svg>
+            <h3>¡Gracias por confirmar!</h3>
+            <p id="gSuccessText">Tu asistencia quedó registrada. Nos hace muy felices que nos acompañes.</p>
+            <button type="button" class="link-btn" id="gAnotherBtn">Registrar otra familia</button>
           </div>
+
+          <!-- ===== Invitación PERSONAL (enlace con ?i=CODIGO) ===== -->
 
           <!-- Estado: código inválido o error de conexión -->
           <div class="rsvp-state" id="rsvpError" hidden>
